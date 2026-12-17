@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Matrix Love Animation</title>
+  <!-- Menggunakan Tailwind CSS untuk utilitas tata letak tombol & responsivitas -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Menggunakan font Inter untuk tampilan UI yang modern -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&display=swap" rel="stylesheet" />
+
+  <style>
+    /* Reset dasar agar canvas selalu memenuhi seluruh layar tanpa scroll */
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      background-color: #050507;
+      overflow: hidden;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    /* Animasi denyut halus pada tombol mulai */
+    @keyframes softPulse {
+      0%, 100% {
+        box-shadow: 0 0 24px rgba(255, 77, 166, 0.35), inset 0 0 12px rgba(255, 158, 207, 0.15);
+        transform: scale(1);
+      }
+      50% {
+        box-shadow: 0 0 38px rgba(255, 77, 166, 0.6), inset 0 0 18px rgba(255, 158, 207, 0.25);
+        transform: scale(1.03);
+      }
+    }
+
+    .btn-glow {
+      animation: softPulse 2.4s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="bg-[#050507] text-white select-none">
+
+  <!-- Canvas utama untuk efek Matrix rain, partikel, dan bentuk hati -->
+  <canvas id="scene"></canvas>
+
+  <!-- Panel kontrol backsound & perekaman di pojok atas (ringkas dan responsif) -->
+  <div
+    id="topControls"
+    class="fixed top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none"
+  >
+    <!-- Info track & kontrol audio lokal -->
+    <div
+      class="pointer-events-auto flex flex-wrap items-center gap-2 rounded-2xl border border-pink-300/25 bg-[#0a090e]/75 px-3 py-2 text-xs text-pink-100 backdrop-blur-md"
+    >
+      <div class="flex flex-col pr-1">
+        <span class="text-[10px] uppercase tracking-wider text-pink-300/80">Backsound</span>
+        <span id="trackLabel" class="font-semibold text-white max-w-[160px] sm:max-w-[220px] truncate">
+          About You - The 1975 (Pilih MP3)
+        </span>
+      </div>
+
+      <label
+        for="audioFileInput"
+        class="cursor-pointer rounded-full border border-pink-300/40 bg-pink-500/20 px-3 py-1.5 font-medium text-pink-100 transition hover:bg-pink-500/35 active:scale-95"
+      >
+        Pilih File Audio
+      </label>
+      <input id="audioFileInput" type="file" accept="audio/*" class="hidden" />
+
+      <label class="flex items-center gap-1.5 rounded-full bg-white/5 px-2.5 py-1 text-[11px] text-pink-200">
+        <span>Mulai (dtk):</span>
+        <input
+          id="startTimeInput"
+          type="number"
+          min="0"
+          step="1"
+          value="0"
+          aria-label="Waktu mulai lagu dalam detik"
+          class="w-12 rounded bg-black/50 px-1.5 py-0.5 text-center text-white border border-pink-300/25 focus:border-pink-400 focus:outline-none"
+        />
+      </label>
+
+      <button
+        id="muteBtn"
+        type="button"
+        class="cursor-pointer rounded-full border border-white/15 bg-white/10 px-2.5 py-1.5 text-[11px] font-medium text-pink-100 transition hover:bg-white/20 active:scale-95"
+      >
+        Mute
+      </button>
+    </div>
+
+    <!-- Kontrol rekam video langsung dari browser & indikator status -->
+    <div
+      class="pointer-events-auto flex flex-wrap items-center gap-2 rounded-2xl border border-pink-300/25 bg-[#0a090e]/75 px-3 py-2 text-xs text-pink-100 backdrop-blur-md"
+    >
+      <span id="recordStatus" class="flex items-center gap-1.5 text-[11px] text-pink-200/90 px-1">
+        <span id="recDot" class="inline-block h-2 w-2 rounded-full bg-pink-400/50"></span>
+        <span id="recStatusText">Siap merekam</span>
+      </span>
+
+      <button
+        id="recordBtn"
+        type="button"
+        class="cursor-pointer rounded-full border border-rose-400/50 bg-rose-500/25 px-3.5 py-1.5 font-semibold text-rose-100 transition hover:bg-rose-500/40 active:scale-95"
+      >
+        Rekam &amp; Unduh Video
+      </button>
+    </div>
+  </div>
+
+  <!-- Elemen audio tersembunyi untuk backsound -->
+  <!-- Letakkan file "about-you.mp3" satu folder dengan index.html saat di-hosting -->
+  <audio id="bgMusic" src="about-you.mp3" preload="auto"></audio>
+
+  <!-- Tombol Mulai yang elegan di tengah layar -->
+  <div
+    id="startOverlay"
+    class="fixed inset-0 z-10 flex items-center justify-center bg-[#050507]/40 backdrop-blur-[2px] transition-opacity duration-500"
+  >
+    <button
+      id="startBtn"
+      type="button"
+      class="btn-glow rounded-full border border-pink-300/50 bg-pink-500/20 px-8 py-4 text-base sm:text-lg font-semibold tracking-wide text-pink-100 backdrop-blur-md transition-all duration-300 hover:bg-pink-500/35 hover:text-white active:scale-95 cursor-pointer"
+    >
+      Klik untuk Mulai
+    </button>
+  </div>
+
+  <!-- Tombol Putar Ulang minimalis yang muncul di bawah setelah animasi selesai -->
+  <div
+    id="replayContainer"
+    class="fixed bottom-6 left-1/2 z-20 -translate-x-1/2 opacity-0 pointer-events-none transition-all duration-700"
+  >
+    <button
+      id="replayBtn"
+      type="button"
+      class="rounded-full border border-pink-300/30 bg-white/5 px-5 py-2.5 text-xs sm:text-sm font-medium tracking-wider text-pink-200/90 backdrop-blur-md transition-all duration-300 hover:border-pink-300/70 hover:bg-pink-500/20 hover:text-white active:scale-95 cursor-pointer"
+    >
+      Putar Ulang
+    </button>
+  </div>
+
+  <script>
+    (function () {
+      const canvas = document.getElementById('scene');
+      const ctx = canvas.getContext('2d');
+
+      // Offscreen canvas tersembunyi untuk mengambil koordinat piksel dari teks
+      const offCanvas = document.createElement('canvas');
+      const offCtx = offCanvas.getContext('2d', { willReadFrequently: true });
+
+      const startOverlay = document.getElementById('startOverlay');
+      const startBtn = document.getElementById('startBtn');
+      const replayContainer = document.getElementById('replayContainer');
+      const replayBtn = document.getElementById('replayBtn');
+
+      // Elemen kontrol backsound & perekaman MediaRecorder
+      const bgMusic = document.getElementById('bgMusic');
+      const audioFileInput = document.getElementById('audioFileInput');
+      const trackLabel = document.getElementById('trackLabel');
+      const startTimeInput = document.getElementById('startTimeInput');
+      const muteBtn = document.getElementById('muteBtn');
+      const recordBtn = document.getElementById('recordBtn');
+      const recDot = document.getElementById('recDot');
+      const recStatusText = document.getElementById('recStatusText');
+
+      // Dimensi layar & rasio piksel perangkat
+      let width = window.innerWidth;
+      let height = window.innerHeight;
+      let dpr = 1;
+
+      // Pengaturan hujan Matrix
+      const matrixChars = '01アイウエオカキクケコ♥★<>#$%*+-';
+      let fontSize = 15;
+      let columns = [];
+
+      // Pengaturan partikel & alur animasi
+      let particles = [];
+      let mode = 'idle'; // 'idle' | 'text' | 'scatter' | 'heart'
+      let currentText = '';
+      let heartCenterText = '';
+      let sequenceTimers = [];
+      let pulseTime = 0;
+
+      // State audio & perekaman MediaRecorder
+      const DEFAULT_AUDIO_SRC = 'about-you.mp3';
+      let uploadedAudioUrl = '';
+      let isMuted = false;
+      let audioCtx = null;
+      let mediaDest = null;
+      let mediaSourceNode = null;
+      let mediaRecorder = null;
+      let recordedChunks = [];
+      let isRecording = false;
+      let recordTimerInterval = null;
+      let recordStartMs = 0;
+
+      /**
+       * Memformat detik menjadi mm:ss untuk indikator durasi rekaman.
+       */
+      function formatDuration(seconds) {
+        const total = Math.max(0, Math.floor(seconds));
+        const mins = Math.floor(total / 60);
+        const secs = total % 60;
+        return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+      }
+
+      /**
+       * Memperbarui teks status perekaman di panel atas.
+       */
+      function updateRecordStatus(text, active = false) {
+        recStatusText.textContent = text;
+        if (active) {
+          recDot.className = 'inline-block h-2 w-2 rounded-full bg-rose-500 animate-ping';
+        } else {
+          recDot.className = 'inline-block h-2 w-2 rounded-full bg-pink-400/50';
+        }
+      }
+
+      /**
+       * Menyiapkan Web Audio API agar audio <audio> dapat dialirkan ke speaker
+       * sekaligus digabungkan ke stream MediaRecorder tanpa duplikasi suara.
+       */
+      function ensureAudioGraph() {
+        try {
+          if (!audioCtx) {
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            if (!AudioContextClass) return null;
+            audioCtx = new AudioContextClass();
+          }
+          if (audioCtx.state === 'suspended') {
+            audioCtx.resume();
+          }
+          if (!mediaSourceNode && bgMusic) {
+            mediaSourceNode = audioCtx.createMediaElementSource(bgMusic);
+            mediaDest = audioCtx.createMediaStreamDestination();
+            mediaSourceNode.connect(audioCtx.destination);
+            mediaSourceNode.connect(mediaDest);
+          }
+          return mediaDest ? mediaDest.stream : null;
+        } catch (err) {
+          console.warn('Web Audio routing tidak tersedia:', err);
+          return null;
+        }
+      }
+
+      /**
+       * Memulai pemutaran backsound dari waktu mulai (currentTime) yang diatur pengguna.
+       */
+      function playBacksound() {
+        if (!bgMusic || !bgMusic.getAttribute('src')) return;
+        const parsedStart = Math.max(0, parseFloat(startTimeInput.value) || 0);
+        try {
+          if (Number.isFinite(bgMusic.duration) && bgMusic.duration > 0) {
+            bgMusic.currentTime = parsedStart % bgMusic.duration;
+          } else {
+            bgMusic.currentTime = parsedStart;
+          }
+          bgMusic.muted = isMuted;
+          const playPromise = bgMusic.play();
+          if (playPromise && typeof playPromise.catch === 'function') {
+            playPromise.catch((err) => {
+              console.warn('Audio gagal diputar otomatis:', err);
+              updateRecordStatus('Klik "Pilih File Audio" atau cek about-you.mp3', false);
+            });
+          }
+        } catch (err) {
+          console.warn('Gagal mengatur waktu/putar backsound:', err);
+          updateRecordStatus('Gagal memutar audio', false);
+        }
+      }
+
+      /**
+       * Memulai perekaman video langsung dari canvas + stream audio aktif menggunakan MediaRecorder.
+       */
+      function startRecording() {
+        if (isRecording) return;
+
+        if (typeof MediaRecorder === 'undefined' || typeof canvas.captureStream !== 'function') {
+          updateRecordStatus('Browser tidak mendukung MediaRecorder', false);
+          return;
+        }
+
+        try {
+          recordedChunks = [];
+          const canvasStream = canvas.captureStream(30);
+          const tracks = [...canvasStream.getVideoTracks()];
+
+          // Sertakan track audio dari Web Audio destination jika ada file audio terpilih
+          const audioStream = bgMusic && bgMusic.src ? ensureAudioGraph() : null;
+          if (audioStream) {
+            audioStream.getAudioTracks().forEach((track) => tracks.push(track));
+          }
+
+          const combinedStream = new MediaStream(tracks);
+          const mimeCandidates = [
+            'video/webm;codecs=vp9,opus',
+            'video/webm;codecs=vp8,opus',
+            'video/webm'
+          ];
+          const supportedMime = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || '';
+
+          mediaRecorder = supportedMime
+            ? new MediaRecorder(combinedStream, { mimeType: supportedMime })
+            : new MediaRecorder(combinedStream);
+
+          mediaRecorder.ondataavailable = (event) => {
+            if (event.data && event.data.size > 0) {
+              recordedChunks.push(event.data);
+            }
+          };
+
+          mediaRecorder.onstop = () => {
+            isRecording = false;
+            if (recordTimerInterval) {
+              clearInterval(recordTimerInterval);
+              recordTimerInterval = null;
+            }
+            recordBtn.textContent = 'Rekam & Unduh Video';
+            recordBtn.classList.remove('bg-rose-600/60');
+            recordBtn.classList.add('bg-rose-500/25');
+
+            if (recordedChunks.length === 0) {
+              updateRecordStatus('Tidak ada data video terekam', false);
+              return;
+            }
+
+            const blobType = (mediaRecorder && mediaRecorder.mimeType) || 'video/webm';
+            const blob = new Blob(recordedChunks, { type: blobType });
+            const url = URL.createObjectURL(blob);
+            const downloadLink = document.createElement('a');
+            const timestamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+            downloadLink.href = url;
+            downloadLink.download = `matrix-love-${timestamp}.webm`;
+            document.body.appendChild(downloadLink);
+            downloadLink.click();
+            document.body.removeChild(downloadLink);
+
+            setTimeout(() => URL.revokeObjectURL(url), 4000);
+            updateRecordStatus('Video berhasil diunduh (.webm)', false);
+          };
+
+          mediaRecorder.start(250);
+          isRecording = true;
+          recordStartMs = Date.now();
+          recordBtn.textContent = 'Hentikan & Simpan';
+          recordBtn.classList.remove('bg-rose-500/25');
+          recordBtn.classList.add('bg-rose-600/60');
+          updateRecordStatus('Merekam 00:00 (mengikuti lagu)', true);
+
+          if (recordTimerInterval) clearInterval(recordTimerInterval);
+          recordTimerInterval = setInterval(() => {
+            const elapsedSec = (Date.now() - recordStartMs) / 1000;
+            if (bgMusic && Number.isFinite(bgMusic.duration) && bgMusic.duration > 0) {
+              const startOffset = Math.max(0, parseFloat(startTimeInput.value) || 0);
+              const totalTarget = Math.max(0, bgMusic.duration - (startOffset % bgMusic.duration));
+              updateRecordStatus(
+                `Merekam ${formatDuration(elapsedSec)} / ${formatDuration(totalTarget)}`,
+                true
+              );
+            } else {
+              updateRecordStatus(`Merekam ${formatDuration(elapsedSec)}...`, true);
+            }
+          }, 500);
+        } catch (err) {
+          console.error('Gagal memulai MediaRecorder:', err);
+          isRecording = false;
+          updateRecordStatus('Gagal memulai perekaman', false);
+        }
+      }
+
+      /**
+       * Menghentikan perekaman aktif agar file video segera diproses dan diunduh.
+       */
+      function stopRecording() {
+        if (!isRecording || !mediaRecorder) return;
+        try {
+          if (recordTimerInterval) {
+            clearInterval(recordTimerInterval);
+            recordTimerInterval = null;
+          }
+          updateRecordStatus('Menyiapkan file video...', true);
+          mediaRecorder.stop();
+        } catch (err) {
+          console.error('Gagal menghentikan perekaman:', err);
+          isRecording = false;
+          updateRecordStatus('Perekaman terhenti', false);
+        }
+      }
+
+      /**
+       * Menyesuaikan ukuran canvas dengan ukuran viewport dan DPR
+       * agar gambar tetap tajam di desktop maupun layar HP.
+       */
+      function resize() {
+        try {
+          dpr = Math.min(window.devicePixelRatio || 1, 2);
+          width = window.innerWidth;
+          height = window.innerHeight;
+
+          canvas.width = Math.floor(width * dpr);
+          canvas.height = Math.floor(height * dpr);
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+          offCanvas.width = Math.max(1, Math.floor(width));
+          offCanvas.height = Math.max(1, Math.floor(height));
+
+          fontSize = width < 640 ? 13 : 16;
+          const colCount = Math.ceil(width / fontSize);
+
+          columns = Array.from({ length: colCount }, () => ({
+            y: Math.random() * -height,
+            speed: 1.8 + Math.random() * 3.8
+          }));
+
+          // Jika layar diputar/diubah ukurannya saat teks atau hati aktif, susun ulang target
+          if (mode === 'text' && currentText) {
+            setTargets(sampleTextPoints(currentText));
+          } else if (mode === 'heart') {
+            setTargets(sampleHeartPoints(width < 640 ? 340 : 480));
+          }
+        } catch (err) {
+          console.error('Error saat resize canvas:', err);
+        }
+      }
+
+      /**
+       * Merender teks ke offscreen canvas lalu mengambil sampel koordinat pikselnya
+       * untuk dijadikan posisi tujuan partikel.
+       */
+      function sampleTextPoints(text) {
+        offCtx.clearRect(0, 0, width, height);
+
+        const isSingleChar = text.length === 1;
+        const maxRatio = isSingleChar ? 0.38 : 0.24;
+        const maxHeightRatio = isSingleChar ? 0.45 : 0.28;
+        const size = Math.min(width * maxRatio, height * maxHeightRatio, isSingleChar ? 240 : 190);
+
+        offCtx.fillStyle = '#ffffff';
+        offCtx.textAlign = 'center';
+        offCtx.textBaseline = 'middle';
+        offCtx.font = `900 ${size}px "Inter", "Segoe UI", Arial, sans-serif`;
+        offCtx.fillText(text, width / 2, height / 2);
+
+        const imgData = offCtx.getImageData(0, 0, offCanvas.width, offCanvas.height).data;
+        const step = Math.max(4, Math.floor(Math.min(width, height) / (width < 640 ? 85 : 125)));
+        const pts = [];
+
+        for (let y = 0; y < offCanvas.height; y += step) {
+          for (let x = 0; x < offCanvas.width; x += step) {
+            const alphaIndex = (y * offCanvas.width + x) * 4 + 3;
+            if (imgData[alphaIndex] > 128) {
+              pts.push({ x, y });
+            }
+          }
+        }
+        return pts;
+      }
+
+      /**
+       * Menghasilkan koordinat titik kurva hati menggunakan rumus parametrik hati:
+       * x = 16 sin^3(t)
+       * y = -(13 cos(t) - 5 cos(2t) - 2 cos(3t) - cos(4t))
+       */
+      function sampleHeartPoints(count) {
+        const pts = [];
+        const baseScale = Math.min(width, height) / (width < 640 ? 37 : 40);
+        const cx = width / 2;
+        const cy = height / 2 - baseScale * 1.1;
+
+        for (let i = 0; i < count; i++) {
+          const t = (Math.PI * 2 * i) / count;
+          const x = 16 * Math.pow(Math.sin(t), 3);
+          const y = -(
+            13 * Math.cos(t) -
+            5 * Math.cos(2 * t) -
+            2 * Math.cos(3 * t) -
+            Math.cos(4 * t)
+          );
+
+          // Variasi ketebalan lembut agar garis hati tampak penuh dan berkilau
+          const jitter = (Math.random() - 0.5) * 0.9;
+          pts.push({
+            x: cx + (x + jitter) * baseScale,
+            y: cy + (y + jitter) * baseScale
+          });
+        }
+        return pts;
+      }
+
+      /**
+       * Mengarahkan kumpulan partikel menuju koordinat target baru.
+       */
+      function setTargets(points) {
+        if (!points || points.length === 0) return;
+
+        // Tambah partikel bila jumlahnya kurang
+        while (particles.length < points.length) {
+          particles.push({
+            x: Math.random() * width,
+            y: Math.random() * height,
+            tx: width / 2,
+            ty: height / 2,
+            vx: (Math.random() - 0.5) * 2,
+            vy: (Math.random() - 0.5) * 2,
+            r: (width < 640 ? 1.8 : 2.2) + Math.random() * 1.4,
+            hueMix: Math.random()
+          });
+        }
+
+        // Acak urutan target agar pergerakan partikel terlihat organik
+        const shuffled = points.slice().sort(() => Math.random() - 0.5);
+
+        for (let i = 0; i < particles.length; i++) {
+          const tp = shuffled[i % shuffled.length];
+          particles[i].tx = tp.x;
+          particles[i].ty = tp.y;
+        }
+      }
+
+      /**
+       * Memecah partikel ke segala arah secara singkat sebelum membentuk kata berikutnya.
+       */
+      function scatterParticles() {
+        mode = 'scatter';
+        heartCenterText = '';
+        currentText = '';
+        for (let i = 0; i < particles.length; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const dist = Math.max(width, height) * (0.25 + Math.random() * 0.55);
+          particles[i].tx = width / 2 + Math.cos(angle) * dist;
+          particles[i].ty = height / 2 + Math.sin(angle) * dist;
+        }
+      }
+
+      function showText(text) {
+        mode = 'text';
+        currentText = text;
+        heartCenterText = '';
+        setTargets(sampleTextPoints(text));
+      }
+
+      function showHeart(centerLabel) {
+        mode = 'heart';
+        currentText = '';
+        heartCenterText = centerLabel;
+        setTargets(sampleHeartPoints(width < 640 ? 340 : 480));
+      }
+
+      function clearTimers() {
+        sequenceTimers.forEach((id) => clearTimeout(id));
+        sequenceTimers = [];
+      }
+
+      function showReplayButton() {
+        replayContainer.classList.remove('opacity-0', 'pointer-events-none');
+        replayContainer.classList.add('opacity-100');
+      }
+
+      function hideReplayButton() {
+        replayContainer.classList.add('opacity-0', 'pointer-events-none');
+        replayContainer.classList.remove('opacity-100');
+      }
+
+      /**
+       * Menjalankan keseluruhan urutan animasi sesuai video:
+       * 3 -> 2 -> 1 -> You -> Are -> My -> Love -> Hati + teks tengah
+       */
+      function startSequence() {
+        clearTimers();
+        hideReplayButton();
+        particles = [];
+        mode = 'idle';
+        currentText = '';
+        heartCenterText = '';
+
+        const timeline = [
+          { delay: 400, action: () => showText('3') },
+          { delay: 1900, action: () => showText('2') },
+          { delay: 3400, action: () => showText('1') },
+          { delay: 4900, action: () => scatterParticles() },
+          { delay: 5900, action: () => showText('You') },
+          { delay: 7700, action: () => showText('Are') },
+          { delay: 9500, action: () => showText('My') },
+          { delay: 11300, action: () => showText('Love') },
+          { delay: 13200, action: () => scatterParticles() },
+          {
+            delay: 14400,
+            action: () => {
+              showHeart('I Love ❤️ You Sayang');
+            }
+          },
+          {
+            delay: 16200,
+            action: () => {
+              showReplayButton();
+              // Perekaman tetap berjalan mengikuti durasi lagu hingga event 'ended'
+            }
+          }
+        ];
+
+        timeline.forEach((step) => {
+          const id = setTimeout(step.action, step.delay);
+          sequenceTimers.push(id);
+        });
+      }
+
+      /**
+       * Menggambar efek hujan Matrix berwarna pink dengan jejak transparan lembut.
+       */
+      function drawMatrixRain() {
+        // Lapisan hitam semi-transparan untuk menciptakan jejak pudar (trail)
+        ctx.fillStyle = 'rgba(5, 5, 7, 0.16)';
+        ctx.fillRect(0, 0, width, height);
+
+        ctx.font = `${fontSize}px monospace`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+
+        for (let i = 0; i < columns.length; i++) {
+          const col = columns[i];
+          const char = matrixChars.charAt(Math.floor(Math.random() * matrixChars.length));
+          const x = i * fontSize;
+
+          // Variasi gradasi warna pink muda dan magenta lembut
+          if (i % 4 === 0) {
+            ctx.fillStyle = 'rgba(255, 170, 212, 0.85)';
+          } else if (i % 2 === 0) {
+            ctx.fillStyle = 'rgba(255, 92, 168, 0.58)';
+          } else {
+            ctx.fillStyle = 'rgba(205, 65, 132, 0.42)';
+          }
+
+          ctx.fillText(char, x, col.y);
+
+          col.y += col.speed * (width < 640 ? 2.6 : 3.4);
+
+          if (col.y > height && Math.random() > 0.975) {
+            col.y = Math.random() * -140;
+            col.speed = 1.8 + Math.random() * 3.8;
+          }
+        }
+      }
+
+      /**
+       * Menggambar partikel bercahaya beserta teks tengah ketika membentuk hati.
+       */
+      function drawParticles() {
+        if (particles.length === 0) return;
+
+        pulseTime += 0.04;
+        const heartBeat = mode === 'heart' ? 1 + Math.sin(pulseTime) * 0.025 : 1;
+        const cx = width / 2;
+        const cy = height / 2;
+
+        const easing = mode === 'scatter' ? 0.06 : 0.12;
+
+        for (let i = 0; i < particles.length; i++) {
+          const p = particles[i];
+          p.x += (p.tx - p.x) * easing;
+          p.y += (p.ty - p.y) * easing;
+
+          // Terapkan efek detak lembut khusus saat mode hati aktif
+          const drawX = mode === 'heart' ? cx + (p.x - cx) * heartBeat : p.x;
+          const drawY = mode === 'heart' ? cy + (p.y - cy) * heartBeat : p.y;
+
+          ctx.beginPath();
+          ctx.arc(drawX, drawY, p.r, 0, Math.PI * 2);
+
+          if (mode === 'heart') {
+            ctx.fillStyle = p.hueMix > 0.25 ? '#ff69b4' : '#ffd1e8';
+            ctx.shadowColor = '#ff4da6';
+            ctx.shadowBlur = 10;
+          } else {
+            ctx.fillStyle = p.hueMix > 0.35 ? '#fff7fb' : '#ffd6ea';
+            ctx.shadowColor = '#ff69b4';
+            ctx.shadowBlur = 8;
+          }
+
+          ctx.fill();
+        }
+        ctx.shadowBlur = 0;
+
+        // Gambar teks di tengah bentuk hati
+        if (mode === 'heart' && heartCenterText) {
+          const labelSize = Math.min(width * 0.042, 34);
+          ctx.font = `700 ${labelSize}px "Inter", "Segoe UI", Arial, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#ffffff';
+          ctx.shadowColor = '#ff4da6';
+          ctx.shadowBlur = 14;
+          ctx.fillText(heartCenterText, cx, cy);
+          ctx.shadowBlur = 0;
+        }
+      }
+
+      /**
+       * Loop animasi utama.
+       */
+      function animate() {
+        drawMatrixRain();
+        drawParticles();
+        requestAnimationFrame(animate);
+      }
+
+      // Otomatis hentikan & unduh rekaman saat lagu selesai diputar penuh
+      bgMusic.addEventListener('ended', function () {
+        if (isRecording) {
+          stopRecording();
+        }
+      });
+
+      // Deteksi apakah file default about-you.mp3 sudah tersedia di folder yang sama
+      bgMusic.addEventListener('canplaythrough', function () {
+        if (!uploadedAudioUrl && bgMusic.getAttribute('src') === DEFAULT_AUDIO_SRC) {
+          trackLabel.textContent = 'About You - The 1975 (Siap)';
+          updateRecordStatus('Audio default siap direkam', false);
+        }
+      });
+
+      bgMusic.addEventListener('error', function () {
+        if (!uploadedAudioUrl && bgMusic.getAttribute('src') === DEFAULT_AUDIO_SRC) {
+          trackLabel.textContent = 'File about-you.mp3 tidak ditemukan';
+          updateRecordStatus('Pastikan nama file persis about-you.mp3', false);
+        }
+      });
+
+      // Event listener pemilihan file audio lokal (opsional untuk uji coba cepat)
+      audioFileInput.addEventListener('change', function (e) {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+
+        if (uploadedAudioUrl) {
+          URL.revokeObjectURL(uploadedAudioUrl);
+        }
+        uploadedAudioUrl = URL.createObjectURL(file);
+        bgMusic.src = uploadedAudioUrl;
+        bgMusic.load();
+        trackLabel.textContent = file.name.replace(/\.[^/.]+$/, '');
+        updateRecordStatus('Audio siap digabungkan ke rekaman', false);
+      });
+
+      // Event listener tombol Mute / Unmute backsound
+      muteBtn.addEventListener('click', function () {
+        isMuted = !isMuted;
+        bgMusic.muted = isMuted;
+        muteBtn.textContent = isMuted ? 'Unmute' : 'Mute';
+      });
+
+      // Event listener tombol Rekam & Unduh Video langsung di browser
+      recordBtn.addEventListener('click', function () {
+        if (!isRecording) {
+          startRecording();
+          startOverlay.classList.add('opacity-0', 'pointer-events-none');
+          playBacksound();
+          startSequence();
+        } else {
+          stopRecording();
+        }
+      });
+
+      // Event listener tombol Mulai
+      startBtn.addEventListener('click', function () {
+        startOverlay.classList.add('opacity-0', 'pointer-events-none');
+        playBacksound();
+        startSequence();
+      });
+
+      // Event listener tombol Putar Ulang
+      replayBtn.addEventListener('click', function () {
+        playBacksound();
+        startSequence();
+      });
+
+      window.addEventListener('resize', resize);
+
+      // Mulai loop animasi setelah halaman siap
+      window.onload = function () {
+        resize();
+        animate();
+      };
+    })();
+  </script>
+</body>
+</html>
